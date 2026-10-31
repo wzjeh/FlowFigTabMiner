@@ -55,6 +55,25 @@ def _squash(s: str) -> str:
     return re.sub(r"[^a-z0-9.%°]+", "", (s or "").lower())
 
 
+_NUM = re.compile(r"[-+−]?\d+(?:\.\d+)?")
+# value as stated -> value in the field's unit: same, min->s, h->s, MPa->bar, atm->bar (approx.)
+_UNIT_FACTORS = (1, 60, 3600, 10, 1.01325, 1000, 0.001)
+
+
+def _stated(value, quote: str) -> bool:
+    """A numeric value counts only if the quote states it (directly or in a simple unit
+    conversion); text values pass.  Keeps sums and estimates out."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return True
+    nums = [float(x.replace("−", "-")) for x in _NUM.findall(quote or "")]
+    return any(abs(n * f - value) <= 0.011 * max(abs(value), 1e-9) for n in nums for f in _UNIT_FACTORS)
+
+
+def _entry(label: str) -> Optional[str]:
+    m = re.search(r"\b(?:entry|entries|run)\s*([0-9]+[a-z]?)", label or "", re.I)
+    return m.group(1).lower() if m else None
+
+
 def run_doc_setup(work_dir: str, pdf: str, subset: str, llm, llm_cfg) -> dict:
     doc = build_paper_doc(work_dir, pdf)
     with open(os.path.join(work_dir, "paper.md"), "w") as f:
@@ -67,7 +86,8 @@ def run_doc_setup(work_dir: str, pdf: str, subset: str, llm, llm_cfg) -> dict:
     squashed = _squash(doc)
     kept = []
     for s in out.get("setups") or []:
-        vals = {k: v for k, v in (s.get("fields") or {}).items() if k in fields and v not in (None, "", [])}
+        vals = {k: v for k, v in (s.get("fields") or {}).items()
+                if k in fields and v not in (None, "", []) and _stated(v, s.get("quote", ""))}
         quote = _squash(s.get("quote", ""))
         if vals and len(quote) >= 8 and quote in squashed:      # deterministic guard: quote must exist
             kept.append({"applies_to": s.get("applies_to") or ["all"], "fields": vals, "quote": s.get("quote")})
@@ -85,7 +105,10 @@ def fill_records(records: List[dict], setups: List[dict]) -> int:
     filled = 0
     for r in records:
         lab = _norm_label(r.get("source_table_or_figure") or "")
-        own = [s for s in setups if lab and lab in {_norm_label(a) for a in s["applies_to"]}]
+        entry = str(r.get("entry_number") or "").strip().lower()
+        own = [s for s in setups if lab and any(_norm_label(a) == lab and _entry(a) in (None, entry)
+                                                for a in s["applies_to"])]
+        own.sort(key=lambda s: not any(_entry(a) for a in s["applies_to"]))   # entry-level first
         general = [s for s in setups if any(str(a).lower() == "all" for a in s["applies_to"])]
         cond = r.setdefault("conditions", {})
         prov = r.setdefault("conditions_provenance", {})
