@@ -11,6 +11,7 @@ import csv
 import glob
 import json
 import os
+import shutil
 from pathlib import Path
 from typing import List
 
@@ -42,12 +43,15 @@ def read_scope_figures(work_dir: str, transcriber) -> int:
     written = 0
     for sid in scope_candidates(work_dir):
         tr = transcriber.transcribe(Path(work_dir) / "figures" / f"{sid}.png")
+        tdir = os.path.join(work_dir, "tables", sid)
+        csv_path = os.path.join(work_dir, "tables", f"{sid}_extracted.csv")
         if not tr.ok:
+            shutil.rmtree(tdir, ignore_errors=True)          # a scope table from an earlier run is stale now
+            if os.path.exists(csv_path):
+                os.remove(csv_path)
             write_status(work_dir, sid, "scope_vlm", "failed", tr.notes or "no rows")
             continue
-        tdir = os.path.join(work_dir, "tables", sid)
         os.makedirs(tdir, exist_ok=True)
-        csv_path = os.path.join(work_dir, "tables", f"{sid}_extracted.csv")
         with open(csv_path, "w", newline="") as f:
             csv.writer(f).writerows(tr.header_rows + tr.data_rows)
         ctx_p = os.path.join(work_dir, "context", sid + "_context.json")

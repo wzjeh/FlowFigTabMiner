@@ -21,3 +21,6 @@ Rules:
    residence time, flow rate, light, current), verbatim, else null. `footnotes`: footnote text, else null.
 7. Only what is printed. Never invent rows, products or values. A figure with no printed results
    returns empty `data_rows`.
+8. If the image is a PLOT (axes with data points, curves or bars, a heat map, a parity plot) or a
+   schematic / apparatus drawing rather than drawn products with printed results, return empty
+   `data_rows` — plots are read by another tool.
