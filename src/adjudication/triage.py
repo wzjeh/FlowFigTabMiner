@@ -48,7 +48,11 @@ class Triage(BaseModel):
     @property
     def subset(self) -> str:
         """Dataset subset, derived in code from the facts above."""
-        if self.out_of_scope or not self.defined_small_molecule_products:
+        if self.out_of_scope:
+            return "excluded"
+        if self.phase == "gas_solid" and self.driving_force == "heat":
+            return "gas_cat"            # lumped product fractions (C5+, C2-C4) are normal here
+        if not self.defined_small_molecule_products:
             return "excluded"
         if self.driving_force == "electricity":
             return "electro"
