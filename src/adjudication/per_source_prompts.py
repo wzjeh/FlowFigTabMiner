@@ -73,6 +73,10 @@ _OUTPUT_SCHEMA = """For each reaction record, output one JSON object with these 
     "pressure_bar": null,
     "reactor_type": null
   },
+  "product_distribution": null,    // several products measured at once (selectivity / wt% / faradaic efficiency
+                                   //   per product): [{"product": "benzene", "value": 12.0, "basis": "selectivity_pct"}];
+                                   //   basis one of selectivity_pct | yield_pct | wt_pct | mol_pct | faradaic_efficiency_pct.
+                                   //   The main product still goes in product_name and its main metric field.
   "other_metrics": {},             // TON / TOF / productivity / K/S / etc.
   "source_table_or_figure": "...", // human-readable label e.g. "Table 1", "Figure 3"
   "data_correction_note": null,    // OCR / numeric correction note only

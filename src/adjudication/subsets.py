@@ -54,11 +54,11 @@ SUBSET_CONDITIONS: Dict[str, List[Tuple[str, str]]] = {
 }
 
 SUBSET_METRICS: Dict[str, List[Tuple[str, str]]] = {
-    "thermal": [("space_time_yield_g_L-1_h-1", "space-time yield"), ("productivity_g_h-1", "productivity / throughput")],
+    "thermal": [("space_time_yield_g_L-1_h-1", "space-time yield"), ("productivity_g_h-1", "productivity in g/h"), ("productivity_mmol_h-1", "productivity in mmol/h")],
     "photo": [("quantum_yield", "quantum yield (0-1)"), ("space_time_yield_g_L-1_h-1", "space-time yield"),
-              ("productivity_g_h-1", "productivity / throughput")],
+              ("productivity_g_h-1", "productivity in g/h"), ("productivity_mmol_h-1", "productivity in mmol/h")],
     "electro": [("faradaic_efficiency_pct", "faradaic / current efficiency in %"),
-                ("productivity_g_h-1", "productivity / throughput")],
+                ("productivity_g_h-1", "productivity in g/h"), ("productivity_mmol_h-1", "productivity in mmol/h")],
     "gas_cat": [("TOF_h-1", "turnover frequency in h-1 (convert s-1 x 3600)"), ("TON", "turnover number"),
                 ("space_time_yield_g_L-1_h-1", "space-time yield (g per L catalyst per h)"),
                 ("STY_g_kgcat-1_h-1", "space-time yield per kg catalyst"),
@@ -114,3 +114,41 @@ def ml_ready(rec: dict, subset: Optional[str], trusted: bool = True) -> bool:
     (the trusted dataset view); ``trusted=False`` is the rich view."""
     req = ML_REQUIRED.get(subset or "")
     return bool(req) and all(any(_value(rec, f, trusted) is not None for f in group) for group in req)
+
+
+# ── unit normalisation of free-form metric keys the LLM invents ─────────────────
+import re as _re
+
+_AMOUNT = {"mol": ("mmol", 1000.0), "mmol": ("mmol", 1.0), "umol": ("mmol", 0.001), "µmol": ("mmol", 0.001),
+           "kg": ("g", 1000.0), "g": ("g", 1.0), "mg": ("g", 0.001)}
+_TIME_H = {"s": 1 / 3600.0, "min": 1 / 60.0, "h": 1.0, "day": 24.0, "d": 24.0}
+_PRODUCTIVITY = _re.compile(r"^(?:.*_)?productivity_(mol|mmol|umol|µmol|kg|g|mg)_(?:per_)?(s|min|h|day|d)(?:-1)?$", _re.I)
+_WHSV_MIN = _re.compile(r"^WHSV_N?mL_g(?:cat)?-1_min-1$", _re.I)
+
+
+def normalize_metric_units(rec: dict) -> int:
+    """Rename productivity keys to productivity_mmol_h-1 / productivity_g_h-1 and
+    WHSV per minute to WHSV_mL_g-1_h-1 (into conditions).  Prefixed keys (e.g.
+    ``vertical_chamber_productivity_...``) describe a variant and are left alone.
+    Returns the number of values converted."""
+    om = rec.get("other_metrics") or {}
+    n = 0
+    for k in list(om):
+        v = om[k]
+        if not isinstance(v, (int, float)) or isinstance(v, bool):
+            continue
+        m = _PRODUCTIVITY.match(k)
+        if m and k.lower().startswith("productivity_"):
+            unit, f = _AMOUNT[m.group(1).lower()]
+            new = f"productivity_{unit}_h-1"
+            if new != k and om.get(new) is None:
+                om[new] = round(v * f / _TIME_H[m.group(2).lower()], 6)
+                del om[k]
+                n += 1
+        elif _WHSV_MIN.match(k):
+            cond = rec.setdefault("conditions", {})
+            if cond.get("WHSV_mL_g-1_h-1") is None:
+                cond["WHSV_mL_g-1_h-1"] = v * 60
+                del om[k]
+                n += 1
+    return n

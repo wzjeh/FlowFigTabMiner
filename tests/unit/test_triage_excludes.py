@@ -41,3 +41,4 @@ def test_subset_rules():
     assert _t(phase="gas_solid", out_of_scope="waste processing").subset == "excluded"
     assert _t(defined_small_molecule_products=False).subset == "excluded"
     assert _t(phase="gas_solid", defined_small_molecule_products=False).subset == "gas_cat"
+    assert _t(driving_force="plasma").subset == "excluded"

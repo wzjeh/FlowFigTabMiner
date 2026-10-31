@@ -40,7 +40,7 @@ _HARD_EXCLUDE = re.compile(r"waste|biomass|simulat|cfd|model|review|device|mixin
 class Triage(BaseModel):
     # facts answered by the LLM, in this order (the summary first, so the labels follow from it)
     reaction_summary: str = ""
-    driving_force: Literal["heat", "light", "electricity"]
+    driving_force: Literal["heat", "light", "electricity", "plasma"]
     phase: Literal["liquid", "gas_liquid", "gas_solid"]
     defined_small_molecule_products: bool
     out_of_scope: str = ""
@@ -58,7 +58,7 @@ class Triage(BaseModel):
             # borderline gas-solid catalysis (NOx SCR, CO / VOC oxidation) counts as gas_cat when it reports
             # gas_cat-type outcomes; lumped product fractions (C5+, C2-C4) are normal here
             return "gas_cat"
-        if self.out_of_scope:
+        if self.out_of_scope or self.driving_force == "plasma":     # plasma: excluded (Zhao 2026-10-31)
             return "excluded"
         if not self.defined_small_molecule_products:
             return "excluded"
@@ -76,7 +76,8 @@ Papers with both batch and flow experiments count as flow papers.
 
 Answer these facts about the paper's own flow experiments:
 1. "reaction_summary": one sentence: which reaction, how it is driven, in what reactor.
-2. "driving_force": "electricity" if an electric current or potential drives the reaction (electrolysis,
+2. "driving_force": "plasma" if a non-thermal plasma (DBD, glow, corona, spark discharge) drives it;
+   "electricity" if an electric current or potential between electrodes drives the reaction (electrolysis,
    electrosynthesis, CO2 electroreduction); "light" if irradiation drives it (photoredox, photocatalysis,
    UV / visible light); otherwise "heat".
 3. "phase": "gas_solid" if gaseous reactants pass over a solid catalyst bed (reforming, CO2 hydrogenation,
