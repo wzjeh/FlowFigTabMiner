@@ -65,10 +65,10 @@ logger = logging.getLogger(__name__)
 
 CONFIG_PATH = "config.yaml"
 
-STEPS = ("prefilter", "detect", "triage", "figures", "tables", "schemes", "context", "assemble", "normalize", "paper_doc")
+STEPS = ("prefilter", "detect", "triage", "figures", "tables", "schemes", "scope", "context", "assemble", "normalize", "paper_doc")
 # timing.json keys, kept from the single-function pipeline
 _TIMING_KEYS = {"prefilter": "filter", "detect": "tfid", "triage": "triage", "figures": "figure", "tables": "table",
-                "schemes": "scheme", "assemble": "assembly", "normalize": "post", "paper_doc": "paper_doc"}
+                "schemes": "scheme", "scope": "scope", "assemble": "assembly", "normalize": "post", "paper_doc": "paper_doc"}
 
 
 @dataclass
@@ -263,6 +263,17 @@ def tables(paper: Paper, llm: LLMStack) -> None:
     # TablePipeline container and its YOLO stage references.
     del tab_pipeline, shared_content_rec
     release_memory()
+
+
+def scope(paper: Paper, llm: LLMStack) -> dict:
+    """Step 4.2: substrate-scope figures (outcome sources per triage that are not plots)
+    transcribed by the VLM as tables; see ``src.extraction.scheme.scope_reader``."""
+    from src.extraction.scheme.scope_reader import PROMPT_PATH, read_scope_figures
+    _, cfg = llm.table_transcriber()
+    tr = TableTranscriber(vlm=llm.vendor(cfg.provider), cfg=cfg, prompt=PROMPT_PATH.read_text(encoding="utf-8"))
+    n = read_scope_figures(paper.work_dir, tr)
+    print(f"[Scope] {paper.paper_id}: {n} scope figures transcribed")
+    return {"scope_figures": n}
 
 
 def figure_schemes(paper: Paper, llm: LLMStack) -> dict:
@@ -615,6 +626,8 @@ def extract(pdf: str, work_root: str = "data/intermediate", out_dir: str = "data
                 tables(paper, llm)
             elif step == "schemes":
                 schemes(paper, llm)
+            elif step == "scope":
+                extra = scope(paper, llm)
             elif step == "context":
                 timings.update(context(paper, llm))
             elif step == "assemble":

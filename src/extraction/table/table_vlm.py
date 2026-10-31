@@ -138,9 +138,10 @@ def _degenerate(hdr, dat, n_cols) -> Optional[str]:
 class TableTranscriber:
     """One structured VLM call per table image (any ``VLMProvider``)."""
 
-    def __init__(self, vlm: VLMProvider, cfg: VLMConfig):
+    def __init__(self, vlm: VLMProvider, cfg: VLMConfig, prompt: Optional[str] = None):
         self.vlm = vlm
         self.cfg = cfg
+        self.prompt = prompt or _PROMPT     # e.g. prompts/scope_transcribe.md for scope figures
 
     # a grid worth one more attempt: one cell per row, or rows but no data rows
     # (attempt 1 of rb1_45 Table 1: 3 rows all in header_rows after an 8.7k-token loop in one cell)
@@ -159,7 +160,7 @@ class TableTranscriber:
         hot = self.cfg.model_copy(update={"temperature": max(0.4, self.cfg.temperature)})
         attempts = ((self.cfg, TableTranscriptionResponse), (self.cfg, None), (hot, None))
         for attempt, (cfg, schema) in enumerate(attempts, 1):
-            prompt = _PROMPT if schema is not None else _PROMPT + _FREE_MODE_SUFFIX
+            prompt = self.prompt if schema is not None else self.prompt + _FREE_MODE_SUFFIX
             try:
                 t0 = time.perf_counter()
                 meta, parsed = self.vlm.inspect(

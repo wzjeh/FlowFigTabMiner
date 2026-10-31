@@ -16,6 +16,7 @@ def fake(monkeypatch, tmp_path):
     monkeypatch.setattr(api, "detect", lambda paper: calls.append("detect") or 3)
     monkeypatch.setattr(api, "triage", lambda paper, llm: calls.append("triage")
                         or {"subset": "thermal", "has_experimental_outcomes": True})
+    monkeypatch.setattr(api, "scope", lambda paper, llm: calls.append("scope") or {"scope_figures": 0})
     for name in ("figures", "tables", "schemes"):
         monkeypatch.setattr(api, name, lambda paper, llm, _n=name: calls.append(_n))
     monkeypatch.setattr(api, "context", lambda paper, llm: calls.append("context") or {"global_vars": 0.1, "local_vars": 0.2})
@@ -34,11 +35,11 @@ def _steps(kw):
 def test_full_run_then_skip_then_redo(fake):
     calls, pdf, kw = fake
     s = api.extract(pdf, **kw)
-    assert s["status"] == "ok" and s["normalized"] == "out.json" and len(calls) == 10
+    assert s["status"] == "ok" and s["normalized"] == "out.json" and len(calls) == 11
     rec = _steps(kw)
     assert list(rec) == list(api.STEPS) and rec["detect"]["crops"] == 3 and rec["figures"]["model"] == "m"
     timing = json.load(open(f"{kw['work_root']}/10.1000_x/timing.json"))
-    assert list(timing)[:8] == ["status", "filter", "tfid", "triage", "figure", "table", "scheme", "global_vars"]
+    assert list(timing)[:9] == ["status", "filter", "tfid", "triage", "figure", "table", "scheme", "scope", "global_vars"]
     calls.clear()
     assert api.extract(pdf, **kw)["steps"]["tables"] == "done" and calls == []
     api.extract(pdf, steps=("assemble",), redo=True, **kw)
@@ -77,7 +78,7 @@ def test_failed_step_is_recorded_and_retried(fake, monkeypatch):
     monkeypatch.setattr(api, "figures", lambda paper, llm: calls.append("figures-again"))
     calls.clear()
     assert api.extract(pdf, **kw)["status"] == "ok"
-    assert calls == ["figures-again", "tables", "schemes", "context", ("assemble", False), "normalize", "paper_doc"]
+    assert calls == ["figures-again", "tables", "schemes", "scope", "context", ("assemble", False), "normalize", "paper_doc"]
 
 
 def test_rerunning_a_step_invalidates_later_ones(fake):
