@@ -80,9 +80,16 @@ def run_doc_setup(work_dir: str, pdf: str, subset: str, llm, llm_cfg) -> dict:
         f.write(doc)
     fields = BASE_FIELDS + condition_fields(subset)
     prompt = PROMPT.format(fields=", ".join(fields), doc=doc[:MAX_DOC_CHARS])
-    resp = llm.chat([ChatMessage(role=Role.USER, content=prompt)], llm_cfg)
-    m = re.search(r"\{.*\}", sanitize_json_text(resp.text), re.S)
-    out = json.loads(m.group(), strict=False) if m else {}
+    out, error = {}, ""
+    for _ in range(2):                  # one retry on an invalid reply, then give up (non-fatal)
+        resp = llm.chat([ChatMessage(role=Role.USER, content=prompt)], llm_cfg)
+        try:
+            out = json.loads(re.search(r"\{.*\}", sanitize_json_text(resp.text), re.S).group(), strict=False)
+            error = ""
+            break
+        except Exception as exc:
+            error = f"{type(exc).__name__}: {exc}"[:200]
+            prompt += "\n\nYour previous reply was not valid JSON. Reply with the JSON object only."
     squashed = _squash(doc)
     kept = []
     for s in out.get("setups") or []:
@@ -94,7 +101,7 @@ def run_doc_setup(work_dir: str, pdf: str, subset: str, llm, llm_cfg) -> dict:
             kept.append({"applies_to": s.get("applies_to") or ["all"], "fields": vals, "derived": derived,
                          "quote": s.get("quote")})
     result = {"setups": kept, "dropped": len(out.get("setups") or []) - len(kept),
-              "metrics_reported": out.get("metrics_reported") or [],
+              "metrics_reported": out.get("metrics_reported") or [], "error": error,
               "tokens_in": resp.tokens_in, "tokens_out": resp.tokens_out, "model": resp.model}
     with open(os.path.join(work_dir, "doc_setup.json"), "w") as f:
         json.dump(result, f, indent=1, ensure_ascii=False)
