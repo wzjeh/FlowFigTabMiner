@@ -32,6 +32,11 @@ class Stability(BaseModel):
     max_hours: Optional[float] = None
 
 
+# gas_cat-type outcomes, and the out-of-scope reasons no catalytic outcome can rescue
+_GAS_CAT_METRIC = re.compile(r"conversion|selectiv|yield|space.velocity|ghsv|whsv|tof|turnover|space.time|sty|rate", re.I)
+_HARD_EXCLUDE = re.compile(r"waste|biomass|simulat|cfd|model|review|device|mixing|analytic|combustion|biolog|enzym|ferment|polymer|material", re.I)
+
+
 class Triage(BaseModel):
     # facts answered by the LLM, in this order (the summary first, so the labels follow from it)
     reaction_summary: str = ""
@@ -48,10 +53,13 @@ class Triage(BaseModel):
     @property
     def subset(self) -> str:
         """Dataset subset, derived in code from the facts above."""
+        if self.phase == "gas_solid" and self.driving_force == "heat" and self.has_experimental_outcomes \
+                and not _HARD_EXCLUDE.search(self.out_of_scope) and any(_GAS_CAT_METRIC.search(m) for m in self.metrics_reported):
+            # borderline gas-solid catalysis (NOx SCR, CO / VOC oxidation) counts as gas_cat when it reports
+            # gas_cat-type outcomes; lumped product fractions (C5+, C2-C4) are normal here
+            return "gas_cat"
         if self.out_of_scope:
             return "excluded"
-        if self.phase == "gas_solid" and self.driving_force == "heat":
-            return "gas_cat"            # lumped product fractions (C5+, C2-C4) are normal here
         if not self.defined_small_molecule_products:
             return "excluded"
         if self.driving_force == "electricity":
