@@ -23,7 +23,7 @@ from typing import Any, Dict, List, Literal, Optional, Tuple
 from pydantic import BaseModel, ConfigDict, Field
 
 from src.adjudication.pdf_parser import extract_text_window
-from src.adjudication.triage import triage_excludes
+from src.adjudication.triage import load_triage, triage_excludes
 from src.parsing.caption_locator import load_context
 from src.extraction.figure.axis_fit import is_grid_like
 from src.pipeline.status import write_status
@@ -329,6 +329,7 @@ def discover(intermediate_dir: str, basename: str, paper_text: str) -> List[Sour
     pdf_root = os.path.join(intermediate_dir, basename)
     local_vars_dir = os.path.join(pdf_root, "local_vars")
     packets: List[SourcePacket] = []
+    has_triage = load_triage(pdf_root) is not None
 
     # --- Tables: nested layout ``tables/{table_basename}/{...}_evidence.json``
     for ev_path in sorted(glob.glob(os.path.join(glob.escape(pdf_root), "tables", "**", "*_evidence.json"), recursive=True)):
@@ -341,7 +342,8 @@ def discover(intermediate_dir: str, basename: str, paper_text: str) -> List[Sour
         if str(evidence.get("parse_status", "ok")).startswith("failed"):
             logger.info("source_discovery skip failed table source=%s status=%s", source_id, evidence.get("parse_status"))
             continue
-        if not evidence.get("is_relevant", True):
+        if not evidence.get("is_relevant", True) and not has_triage:
+            # keyword filter: only when there is no triage (triage decides the sources otherwise)
             logger.info("source_discovery skip irrelevant table source=%s", source_id)
             continue
         if (why := triage_excludes(pdf_root, source_id)):
@@ -375,7 +377,7 @@ def discover(intermediate_dir: str, basename: str, paper_text: str) -> List[Sour
             continue
         source_id = os.path.basename(ev_path).replace("_evidence.json", "")
         if not evidence.get("is_relevant", True):
-            if _skip_irrelevant_figures():
+            if _skip_irrelevant_figures() and not has_triage:
                 logger.info("source_discovery skip irrelevant figure source=%s", source_id)
                 continue
             logger.info("source_discovery keep irrelevant figure (soft flag) source=%s", source_id)
