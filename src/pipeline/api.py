@@ -507,6 +507,7 @@ def _tag_subset(paper: Paper, normalized_path: str) -> None:
     for r in recs:
         r["subset"] = subset
         r["ml_ready"] = bool(r.get("has_outcome")) and ml_ready(r, subset)
+        r["ml_ready_rich"] = bool(r.get("has_outcome")) and ml_ready(r, subset, trusted=False)
     with open(normalized_path, "w") as f:
         json.dump(data, f, indent=2, ensure_ascii=False)
 

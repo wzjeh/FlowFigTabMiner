@@ -86,11 +86,13 @@ def run_doc_setup(work_dir: str, pdf: str, subset: str, llm, llm_cfg) -> dict:
     squashed = _squash(doc)
     kept = []
     for s in out.get("setups") or []:
-        vals = {k: v for k, v in (s.get("fields") or {}).items()
-                if k in fields and v not in (None, "", []) and _stated(v, s.get("quote", ""))}
+        given = {k: v for k, v in (s.get("fields") or {}).items() if k in fields and v not in (None, "", [])}
+        vals = {k: v for k, v in given.items() if _stated(v, s.get("quote", ""))}
+        derived = {k: v for k, v in given.items() if k not in vals}   # e.g. summed residence times
         quote = _squash(s.get("quote", ""))
-        if vals and len(quote) >= 8 and quote in squashed:      # deterministic guard: quote must exist
-            kept.append({"applies_to": s.get("applies_to") or ["all"], "fields": vals, "quote": s.get("quote")})
+        if given and len(quote) >= 8 and quote in squashed:     # deterministic guard: quote must exist
+            kept.append({"applies_to": s.get("applies_to") or ["all"], "fields": vals, "derived": derived,
+                         "quote": s.get("quote")})
     result = {"setups": kept, "dropped": len(out.get("setups") or []) - len(kept),
               "metrics_reported": out.get("metrics_reported") or [],
               "tokens_in": resp.tokens_in, "tokens_out": resp.tokens_out, "model": resp.model}
@@ -101,7 +103,9 @@ def run_doc_setup(work_dir: str, pdf: str, subset: str, llm, llm_cfg) -> dict:
 
 def fill_records(records: List[dict], setups: List[dict]) -> int:
     """Fill empty condition fields from the set-ups; a set-up naming the record's own
-    figure / table wins over an "all" set-up.  Returns the number of fields filled."""
+    figure / table wins over an "all" set-up, and values the quote states win over
+    values the model derived (provenance ``paper_doc`` vs ``paper_doc_derived``; the
+    trusted dataset view leaves the derived ones out).  Returns the number of fields filled."""
     filled = 0
     for r in records:
         lab = _norm_label(r.get("source_table_or_figure") or "")
@@ -112,10 +116,11 @@ def fill_records(records: List[dict], setups: List[dict]) -> int:
         general = [s for s in setups if any(str(a).lower() == "all" for a in s["applies_to"])]
         cond = r.setdefault("conditions", {})
         prov = r.setdefault("conditions_provenance", {})
-        for s in own + general:
-            for k, v in s["fields"].items():
-                if cond.get(k) in (None, ""):
-                    cond[k] = v
-                    prov[k] = "paper_doc"
-                    filled += 1
+        for key, tag in (("fields", "paper_doc"), ("derived", "paper_doc_derived")):
+            for s in own + general:
+                for k, v in (s.get(key) or {}).items():
+                    if cond.get(k) in (None, ""):
+                        cond[k] = v
+                        prov[k] = tag
+                        filled += 1
     return filled

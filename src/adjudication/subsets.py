@@ -96,7 +96,12 @@ def render_block(subset: Optional[str]) -> str:
     return "\n".join(lines)
 
 
-def _value(rec: dict, field: str):
+DERIVED = {"paper_doc_derived"}      # provenance of values the model derived (not stated verbatim)
+
+
+def _value(rec: dict, field: str, trusted: bool = True):
+    if trusted and (rec.get("conditions_provenance") or {}).get(field) in DERIVED:
+        return None
     for d in (rec, rec.get("conditions") or {}, rec.get("other_metrics") or {}):
         v = d.get(field)
         if v not in (None, "", [], {}):
@@ -104,6 +109,8 @@ def _value(rec: dict, field: str):
     return None
 
 
-def ml_ready(rec: dict, subset: Optional[str]) -> bool:
+def ml_ready(rec: dict, subset: Optional[str], trusted: bool = True) -> bool:
+    """All required fields of the subset present.  ``trusted`` ignores derived values
+    (the trusted dataset view); ``trusted=False`` is the rich view."""
     req = ML_REQUIRED.get(subset or "")
-    return bool(req) and all(any(_value(rec, f) is not None for f in group) for group in req)
+    return bool(req) and all(any(_value(rec, f, trusted) is not None for f in group) for group in req)
