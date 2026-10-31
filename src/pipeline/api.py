@@ -65,9 +65,9 @@ logger = logging.getLogger(__name__)
 
 CONFIG_PATH = "config.yaml"
 
-STEPS = ("prefilter", "detect", "figures", "tables", "schemes", "context", "assemble", "normalize")
+STEPS = ("prefilter", "detect", "triage", "figures", "tables", "schemes", "context", "assemble", "normalize")
 # timing.json keys, kept from the single-function pipeline
-_TIMING_KEYS = {"prefilter": "filter", "detect": "tfid", "figures": "figure", "tables": "table",
+_TIMING_KEYS = {"prefilter": "filter", "detect": "tfid", "triage": "triage", "figures": "figure", "tables": "table",
                 "schemes": "scheme", "assemble": "assembly", "normalize": "post"}
 
 
@@ -205,6 +205,17 @@ def detect(paper: Paper) -> int:
     del detector
     release_memory()
     return len(saved_paths)
+
+
+def triage(paper: Paper, llm: LLMStack) -> dict:
+    """Step 1.5: one LLM call on the main text and the captions -> dataset
+    subset, experimental outcomes yes/no, which figures/tables carry them
+    (``work_dir/triage.json``).  See ``src.adjudication.triage``."""
+    from src.adjudication.triage import run_triage
+    tri = run_triage(paper.pdf, paper.work_dir, llm.provider, llm.llm_cfg)
+    print(f"[Triage] {paper.paper_id}: subset={tri.subset} outcomes={tri.has_experimental_outcomes} "
+          f"sources={sum(s.outcome for s in tri.sources)}/{len(tri.sources)}")
+    return {"subset": tri.subset, "has_experimental_outcomes": tri.has_experimental_outcomes}
 
 
 def figures(paper: Paper, llm: LLMStack) -> None:
@@ -497,6 +508,8 @@ def _blocker(step: str, done: dict) -> Optional[str]:
             return "the pre-filter skipped this paper"
         if prev == "detect" and rec["status"] != "ok":
             return "figure/table detection failed"
+        if prev == "triage" and rec["status"] != "ok":
+            return "triage found no experimental outcomes in scope"
     return None
 
 
@@ -547,6 +560,10 @@ def extract(pdf: str, work_root: str = "data/intermediate", out_dir: str = "data
                 extra = {} if use_prefilter else {"note": "pre-filter disabled"}
             elif step == "detect":
                 extra = {"crops": detect(paper)}
+            elif step == "triage":
+                extra = triage(paper, llm)
+                if extra["subset"] == "excluded" or not extra["has_experimental_outcomes"]:
+                    status = "skipped"
             elif step == "figures":
                 figures(paper, llm)
             elif step == "tables":

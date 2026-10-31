@@ -14,6 +14,8 @@ def fake(monkeypatch, tmp_path):
                                                                      provider_name="claude", model="m"))
     monkeypatch.setattr(api, "prefilter", lambda paper: calls.append("prefilter") or True)
     monkeypatch.setattr(api, "detect", lambda paper: calls.append("detect") or 3)
+    monkeypatch.setattr(api, "triage", lambda paper, llm: calls.append("triage")
+                        or {"subset": "thermal", "has_experimental_outcomes": True})
     for name in ("figures", "tables", "schemes"):
         monkeypatch.setattr(api, name, lambda paper, llm, _n=name: calls.append(_n))
     monkeypatch.setattr(api, "context", lambda paper, llm: calls.append("context") or {"global_vars": 0.1, "local_vars": 0.2})
@@ -31,11 +33,11 @@ def _steps(kw):
 def test_full_run_then_skip_then_redo(fake):
     calls, pdf, kw = fake
     s = api.extract(pdf, **kw)
-    assert s["status"] == "ok" and s["normalized"] == "out.json" and len(calls) == 8
+    assert s["status"] == "ok" and s["normalized"] == "out.json" and len(calls) == 9
     rec = _steps(kw)
     assert list(rec) == list(api.STEPS) and rec["detect"]["crops"] == 3 and rec["figures"]["model"] == "m"
     timing = json.load(open(f"{kw['work_root']}/10.1000_x/timing.json"))
-    assert list(timing)[:7] == ["status", "filter", "tfid", "figure", "table", "scheme", "global_vars"]
+    assert list(timing)[:8] == ["status", "filter", "tfid", "triage", "figure", "table", "scheme", "global_vars"]
     calls.clear()
     assert api.extract(pdf, **kw)["steps"]["tables"] == "done" and calls == []
     api.extract(pdf, steps=("assemble",), redo=True, **kw)
@@ -53,6 +55,14 @@ def test_prefilter_skip_stops_and_blocks(fake, monkeypatch):
     monkeypatch.setattr(api, "prefilter", lambda paper: False)
     assert api.extract(pdf, **kw)["status"] == "skipped" and calls == []
     assert api.extract(pdf, steps=("detect",), **kw)["status"] == "blocked"
+
+
+def test_triage_exclusion_stops_and_blocks(fake, monkeypatch):
+    calls, pdf, kw = fake
+    monkeypatch.setattr(api, "triage", lambda paper, llm: {"subset": "excluded", "has_experimental_outcomes": True})
+    s = api.extract(pdf, **kw)
+    assert s["status"] == "skipped" and _steps(kw)["triage"]["subset"] == "excluded" and "figures" not in calls
+    assert api.extract(pdf, steps=("figures",), **kw)["status"] == "blocked"
 
 
 def test_failed_step_is_recorded_and_retried(fake, monkeypatch):
