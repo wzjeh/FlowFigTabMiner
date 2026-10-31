@@ -805,6 +805,16 @@ _REACTION_CLASS_SYNONYMS: dict[str, set[str]] = {
                               "anionic cascade", "anionic rearrangement",
                               "brook rearrangement", "retro-brook rearrangement"},
     # ── Catch-all ─────────────────────────────────────────────────────────────
+    # ── General classes for the four dataset subsets ─────────────────────────
+    "cycloaddition":         {"cycloaddition", "diels-alder", "[3+2] cycloaddition", "[2+2] cycloaddition"},
+    "rearrangement":         {"rearrangement", "claisen rearrangement", "isomerization"},
+    "substitution":          {"substitution", "nucleophilic substitution", "snar", "nucleophilic aromatic substitution"},
+    "condensation":          {"condensation", "aldol condensation", "knoevenagel condensation"},
+    "multicomponent":        {"multicomponent", "multicomponent reaction", "three-component reaction"},
+    "dehydrogenation":       {"dehydrogenation", "oxidative dehydrogenation"},
+    "reforming":             {"reforming", "steam reforming", "dry reforming"},
+    "CO2 conversion":        {"co2 conversion", "co2 hydrogenation", "co2 reduction", "methanation"},
+    "NOx reduction":         {"nox reduction", "scr", "selective catalytic reduction", "denox"},
     "other":                 {"other"},
 }
 

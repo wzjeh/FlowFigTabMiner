@@ -65,10 +65,10 @@ logger = logging.getLogger(__name__)
 
 CONFIG_PATH = "config.yaml"
 
-STEPS = ("prefilter", "detect", "triage", "figures", "tables", "schemes", "context", "assemble", "normalize")
+STEPS = ("prefilter", "detect", "triage", "figures", "tables", "schemes", "context", "assemble", "normalize", "paper_doc")
 # timing.json keys, kept from the single-function pipeline
 _TIMING_KEYS = {"prefilter": "filter", "detect": "tfid", "triage": "triage", "figures": "figure", "tables": "table",
-                "schemes": "scheme", "assemble": "assembly", "normalize": "post"}
+                "schemes": "scheme", "assemble": "assembly", "normalize": "post", "paper_doc": "paper_doc"}
 
 
 @dataclass
@@ -468,7 +468,47 @@ def assemble(paper: Paper, llm: LLMStack, force: bool = False) -> Optional[str]:
 def normalize(paper: Paper, smiles_lookup: bool = True) -> Optional[str]:
     """Step 6: normalisation + validation → ``out_dir/<paper_id>_normalized.json``."""
     print("\n=== Step 6: Post-Processing (Normalisation) ===")
-    return PostProcessor(output_dir=paper.out_dir).run(paper.pdf, paper.work_dir, smiles_lookup=smiles_lookup)
+    out = PostProcessor(output_dir=paper.out_dir).run(paper.pdf, paper.work_dir, smiles_lookup=smiles_lookup)
+    if out and os.path.exists(out):
+        _tag_subset(paper, out)
+    return out
+
+
+def paper_doc(paper: Paper, llm: LLMStack) -> dict:
+    """Step 7: the reading-order document ``paper.md`` and one LLM call over it that
+    fills set-up fields the per-source assembly left empty (see ``doc_setup``)."""
+    from src.adjudication.doc_setup import fill_records, run_doc_setup
+    from src.adjudication.triage import load_triage
+    subset = (load_triage(paper.work_dir) or {}).get("subset", "")
+    res = run_doc_setup(paper.work_dir, paper.pdf, subset, llm.provider, llm.llm_cfg)
+    path = os.path.join(paper.out_dir, paper.paper_id + "_normalized.json")
+    filled = 0
+    if os.path.exists(path):
+        with open(path) as f:
+            data = json.load(f)
+        recs = data.get("records", data) if isinstance(data, dict) else data
+        filled = fill_records(recs, res["setups"])
+        with open(path, "w") as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
+        _tag_subset(paper, path)
+    print(f"[PaperDoc] {paper.paper_id}: {len(res['setups'])} set-ups ({res['dropped']} dropped), {filled} fields filled")
+    return {"setups": len(res["setups"]), "fields_filled": filled}
+
+
+def _tag_subset(paper: Paper, normalized_path: str) -> None:
+    """Add ``subset`` (from triage) and ``ml_ready`` (subset's required fields all
+    present) to every normalised record."""
+    from src.adjudication.subsets import ml_ready
+    from src.adjudication.triage import load_triage
+    subset = (load_triage(paper.work_dir) or {}).get("subset", "")
+    with open(normalized_path) as f:
+        data = json.load(f)
+    recs = data.get("records", data) if isinstance(data, dict) else data
+    for r in recs:
+        r["subset"] = subset
+        r["ml_ready"] = bool(r.get("has_outcome")) and ml_ready(r, subset)
+    with open(normalized_path, "w") as f:
+        json.dump(data, f, indent=2, ensure_ascii=False)
 
 
 # ───────────────────────────────────────────────────────────────── extract
@@ -579,6 +619,8 @@ def extract(pdf: str, work_root: str = "data/intermediate", out_dir: str = "data
                 assemble(paper, llm, force=redo)
             elif step == "normalize":
                 summary["normalized"] = normalize(paper, smiles_lookup=smiles_lookup)
+            elif step == "paper_doc":
+                extra = paper_doc(paper, llm)
         except Exception as exc:
             logger.exception("step %s failed for %s", step, paper.paper_id)
             print(f"[extract] {paper.paper_id}: step '{step}' failed: {exc}")

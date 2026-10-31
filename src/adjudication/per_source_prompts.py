@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, Optional, Tuple
 
 from src.adjudication.source_discovery import SourcePacket, panel_line
+from src.adjudication.subsets import render_block as render_subset_block
 
 
 # ── Output schema and rules — verbatim from the old single-call GlobalAssembly
@@ -49,7 +50,10 @@ _OUTPUT_SCHEMA = """For each reaction record, output one JSON object with these 
                                    //   | "C-N coupling" | "C-O coupling" | "polymerization" | "halogenation"
                                    //   | "oxidation" | "reduction" | "hydrogenation" | "esterification"
                                    //   | "amidation" | "alkylation" | "acylation" | "photocatalysis"
-                                   //   | "hydrolysis" | "other".  PAPER-LEVEL label; same for every record.
+                                   //   | "hydrolysis" | "cycloaddition" | "rearrangement" | "substitution"
+                                   //   | "condensation" | "multicomponent" | "dehydrogenation" | "reforming"
+                                   //   | "CO2 conversion" | "NOx reduction" | "other".
+                                   //   PAPER-LEVEL label; same for every record.
   "paper_doi": null,               // DOI found in paper text, null if not found
   "conditions": {
     "temperature_C": null,
@@ -109,8 +113,8 @@ _BASE_RULES = """=== RULES ===
     - data_interpretation_notes explain ambiguous values.
     These OVERRIDE your own interpretation.
 13. REACTION CLASS: REQUIRED on every record.  Read the paper text, identify the single
-    main organolithium-enabled transformation of the paper, and assign that SAME class to
-    every record from this source.  Use "other" if none fit.  Never leave reaction_class null.
+    main transformation of the paper, and assign that SAME class to every record from this
+    source.  Use "other" if none fit.  Never leave reaction_class null.
 14. NOTES: Only use notes for narrative context that doesn't fit any structured field.
     Do NOT repeat information already in other fields.
 15. CATALYST SPLITTING: Write only the catalyst main body in "catalyst" (e.g. "Pd/C").
@@ -188,10 +192,12 @@ class CommonPreamble:
     scheme_conditions: str = ""
     abbrev_lines: str = ""   # "ABBR = full name" lines, extracted full-text
     global_vars_json: str = ""   # paper-level pool (Step 4.4), rendered once per paper
+    subset: str = ""             # dataset subset from triage (thermal | photo | electro | gas_cat)
 
     @classmethod
     def build(cls, pools: Dict[str, Any], scheme_conditions: str = "",
-              abbrev_map: Dict[str, str] = None, global_vars: Dict[str, Any] = None) -> "CommonPreamble":
+              abbrev_map: Dict[str, str] = None, global_vars: Dict[str, Any] = None,
+              subset: str = "") -> "CommonPreamble":
         """Build a preamble from a ``compound_pool.json`` dict, scheme text,
         and an abbreviation map (extracted from the FULL paper text so every
         source — even ones whose text window misses the definition — gets it)."""
@@ -205,6 +211,7 @@ class CommonPreamble:
             scheme_conditions=scheme_conditions or "",
             abbrev_lines=abbrev_lines,
             global_vars_json=cls._render_global_vars(global_vars),
+            subset=subset or "",
         )
 
     @staticmethod
@@ -286,6 +293,9 @@ class PerSourcePromptBuilder(ABC):
         sch = preamble.render_scheme_conditions_section()
         abbr = preamble.render_abbrev_section()
         out = [_OUTPUT_SCHEMA, _BASE_RULES, _DOMAIN_KNOWLEDGE]
+        sub = render_subset_block(preamble.subset)
+        if sub:
+            out.append(sub)
         gv = preamble.render_global_vars_section()
         if gv:
             out.append(gv)

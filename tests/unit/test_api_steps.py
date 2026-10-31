@@ -21,6 +21,7 @@ def fake(monkeypatch, tmp_path):
     monkeypatch.setattr(api, "context", lambda paper, llm: calls.append("context") or {"global_vars": 0.1, "local_vars": 0.2})
     monkeypatch.setattr(api, "assemble", lambda paper, llm, force=False: calls.append(("assemble", force)))
     monkeypatch.setattr(api, "normalize", lambda paper, smiles_lookup=True: calls.append("normalize") or "out.json")
+    monkeypatch.setattr(api, "paper_doc", lambda paper, llm: calls.append("paper_doc") or {"setups": 1})
     pdf = tmp_path / "10.1000_x.pdf"; pdf.write_bytes(b"%PDF")
     kw = dict(work_root=str(tmp_path / "w"), out_dir=str(tmp_path / "o"))
     return calls, str(pdf), kw
@@ -33,7 +34,7 @@ def _steps(kw):
 def test_full_run_then_skip_then_redo(fake):
     calls, pdf, kw = fake
     s = api.extract(pdf, **kw)
-    assert s["status"] == "ok" and s["normalized"] == "out.json" and len(calls) == 9
+    assert s["status"] == "ok" and s["normalized"] == "out.json" and len(calls) == 10
     rec = _steps(kw)
     assert list(rec) == list(api.STEPS) and rec["detect"]["crops"] == 3 and rec["figures"]["model"] == "m"
     timing = json.load(open(f"{kw['work_root']}/10.1000_x/timing.json"))
@@ -76,7 +77,7 @@ def test_failed_step_is_recorded_and_retried(fake, monkeypatch):
     monkeypatch.setattr(api, "figures", lambda paper, llm: calls.append("figures-again"))
     calls.clear()
     assert api.extract(pdf, **kw)["status"] == "ok"
-    assert calls == ["figures-again", "tables", "schemes", "context", ("assemble", False), "normalize"]
+    assert calls == ["figures-again", "tables", "schemes", "context", ("assemble", False), "normalize", "paper_doc"]
 
 
 def test_rerunning_a_step_invalidates_later_ones(fake):

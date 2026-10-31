@@ -11,6 +11,7 @@ from src.adjudication.per_source_prompts import (
     TablePromptBuilder,
 )
 from src.adjudication.source_discovery import discover
+from src.adjudication.triage import load_triage
 from src.llm.config import LLMConfig
 from src.llm.providers.base import LLMProvider
 
@@ -166,7 +167,9 @@ class GlobalAssembly:
             except Exception as exc:
                 logger.warning("global_assembly global_vars load failed: %s", exc)
 
-        preamble = CommonPreamble.build(pools, scheme_conditions, abbrev_map=abbrev_map, global_vars=global_vars)
+        tri = load_triage(intermediate_dir) or {}
+        preamble = CommonPreamble.build(pools, scheme_conditions, abbrev_map=abbrev_map, global_vars=global_vars,
+                                        subset=tri.get("subset", ""))
 
         # 4. Fan-out per-source LLM calls.
         records = self.assembler.assemble(packets, preamble, basename)
