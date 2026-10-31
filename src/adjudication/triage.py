@@ -159,3 +159,21 @@ def run_triage(pdf: str, work_dir: str, llm, llm_cfg) -> Triage:
 def load_triage(work_dir: str) -> Optional[dict]:
     p = os.path.join(work_dir, "triage.json")
     return json.load(open(p)) if os.path.exists(p) else None
+
+
+def triage_excludes(work_dir: str, source_id: str) -> Optional[str]:
+    """Why triage rules this figure / table out as an outcome source, or None.
+
+    Only a captioned source can be ruled out; triage cannot judge one without a
+    caption, so those are always assembled.  No triage.json -> None.
+    """
+    tri = load_triage(work_dir)
+    if not tri:
+        return None
+    base = re.sub(r"_t\d+$", "", source_id)
+    for s in tri.get("sources", []):
+        if s["source_id"] == base and not s["outcome"]:
+            ctx = os.path.join(work_dir, "context", base + "_context.json")
+            labelled = os.path.exists(ctx) and (json.load(open(ctx)).get("label") or "").strip()
+            return s.get("why") or "no outcome" if labelled else None
+    return None

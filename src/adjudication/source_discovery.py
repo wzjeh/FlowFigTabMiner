@@ -23,6 +23,7 @@ from typing import Any, Dict, List, Literal, Optional, Tuple
 from pydantic import BaseModel, ConfigDict, Field
 
 from src.adjudication.pdf_parser import extract_text_window
+from src.adjudication.triage import triage_excludes
 from src.parsing.caption_locator import load_context
 from src.extraction.figure.axis_fit import is_grid_like
 from src.pipeline.status import write_status
@@ -343,6 +344,10 @@ def discover(intermediate_dir: str, basename: str, paper_text: str) -> List[Sour
         if not evidence.get("is_relevant", True):
             logger.info("source_discovery skip irrelevant table source=%s", source_id)
             continue
+        if (why := triage_excludes(pdf_root, source_id)):
+            logger.info("source_discovery skip table ruled out by triage source=%s why=%s", source_id, why)
+            write_status(pdf_root, source_id, "triage", "filtered", why)
+            continue
         local_vars, lv_path = _load_local_vars(local_vars_dir, source_id)
         context = load_context(pdf_root, source_id)
         evidence = apply_context_to_evidence(evidence, context, "table")
@@ -374,6 +379,10 @@ def discover(intermediate_dir: str, basename: str, paper_text: str) -> List[Sour
                 logger.info("source_discovery skip irrelevant figure source=%s", source_id)
                 continue
             logger.info("source_discovery keep irrelevant figure (soft flag) source=%s", source_id)
+        if (why := triage_excludes(pdf_root, source_id)):
+            logger.info("source_discovery skip figure ruled out by triage source=%s why=%s", source_id, why)
+            write_status(pdf_root, source_id, "triage", "filtered", why)
+            continue
         problem = figure_value_problem(evidence)
         if problem:
             logger.info("source_discovery skip figure without values source=%s reason=%s", source_id, problem)

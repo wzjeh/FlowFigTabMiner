@@ -381,6 +381,7 @@ def local_vars(paper: Paper, llm: LLMStack, rebuild: bool = False, global_vars: 
     """
     from src.parsing.caption_locator import load_context
     from src.adjudication.source_discovery import apply_context_to_evidence, figure_value_problem, load_figure_evidence
+    from src.adjudication.triage import triage_excludes
 
     intermediate_dir = paper.work_dir
     paper_text = PDFParser().extract_text(paper.pdf)
@@ -404,7 +405,7 @@ def local_vars(paper: Paper, llm: LLMStack, rebuild: bool = False, global_vars: 
                 "figure_id",
                 os.path.basename(jpath).replace("_evidence.json", ""),
             )
-            if figure_value_problem(ev):
+            if figure_value_problem(ev) or triage_excludes(intermediate_dir, src_id):
                 continue                    # nothing to assemble (source_discovery records why)
             ctx = load_context(intermediate_dir, src_id)
             builder.build(
@@ -428,6 +429,8 @@ def local_vars(paper: Paper, llm: LLMStack, rebuild: bool = False, global_vars: 
                     if str(ev.get("parse_status", "ok")).startswith("failed"):
                         print(f"   [LocalVars] skip table {src_id}: {ev.get('parse_status')}")
                         continue
+                    if triage_excludes(intermediate_dir, os.path.basename(root)):
+                        continue            # ruled out by triage (source_discovery records why)
                     csv_path = ev.get("csv_path", "")
                     csv_head = ""
                     if csv_path and os.path.exists(csv_path):
