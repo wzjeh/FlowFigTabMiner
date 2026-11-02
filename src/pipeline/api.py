@@ -509,7 +509,7 @@ def paper_doc(paper: Paper, llm: LLMStack) -> dict:
 def _tag_subset(paper: Paper, normalized_path: str) -> None:
     """Add ``subset`` (from triage) and ``ml_ready`` (subset's required fields all
     present) to every normalised record."""
-    from src.adjudication.subsets import ml_ready, normalize_metric_units
+    from src.adjudication.subsets import ml_ready, normalize_metric_units, subset_outcome
     from src.adjudication.triage import load_triage
     subset = (load_triage(paper.work_dir) or {}).get("subset", "")
     with open(normalized_path) as f:
@@ -518,6 +518,7 @@ def _tag_subset(paper: Paper, normalized_path: str) -> None:
     for r in recs:
         normalize_metric_units(r)
         r["subset"] = subset
+        r["has_outcome"] = bool(r.get("has_outcome")) or subset_outcome(r, subset)
         r["ml_ready"] = bool(r.get("has_outcome")) and ml_ready(r, subset)
         r["ml_ready_rich"] = bool(r.get("has_outcome")) and ml_ready(r, subset, trusted=False)
     with open(normalized_path, "w") as f:

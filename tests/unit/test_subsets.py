@@ -25,3 +25,14 @@ def test_metric_units_are_normalised():
     assert r["other_metrics"] == {"productivity_mmol_h-1": 30.0, "productivity_g_h-1": 0.25,
                                   "vertical_chamber_productivity_mmol_min-1": 1}
     assert r["conditions"]["WHSV_mL_g-1_h-1"] == 6000
+
+
+def test_subset_outcome_and_plus_minus():
+    from src.adjudication.subsets import normalize_metric_units, subset_outcome
+    r = {"other_metrics": {"faradaic_efficiency_pct": "21±1"}}
+    assert normalize_metric_units(r) == 1
+    assert r["other_metrics"] == {"faradaic_efficiency_pct": 21.0, "faradaic_efficiency_pct_error": 1.0}
+    assert subset_outcome(r, "electro")
+    assert not subset_outcome(r, "thermal")
+    assert not subset_outcome({"other_metrics": {"faradaic_efficiency_pct": "per point"}}, "electro")
+    assert "faradaic_efficiency_pct as a" in render_block("electro")

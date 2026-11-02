@@ -65,6 +65,20 @@ SUBSET_METRICS: Dict[str, List[Tuple[str, str]]] = {
                 ("carbon_balance_pct", "carbon balance in %")],
 }
 
+# extra rules per subset, appended to the prompt block
+SUBSET_RULES: Dict[str, List[str]] = {
+    "electro": [
+        "Faradaic (current) efficiency is never a selectivity: put it in other_metrics.faradaic_efficiency_pct as a",
+        "  number, one value per record; leave selectivity_pct for product selectivity.",
+        "A current, current density or electrode potential that changes between data points (figure axis, table",
+        "  column, series) is a condition: give each record its own value in current_mA / current_density_mA_cm2 /",
+        "  cell_voltage_V. A partial current density of a product is an outcome:",
+        "  other_metrics.partial_current_density_mA_cm2.",
+        "Read current, charge (F/mol), electrodes and electrolyte from the caption, table footnotes and the",
+        "  general procedure when the source itself does not list them.",
+    ],
+}
+
 # fields a record needs to count as ml_ready, per subset (any one of a tuple is enough)
 ML_REQUIRED: Dict[str, List[Tuple[str, ...]]] = {
     "thermal": [("product_smiles", "product_name"), ("yield_pct", "conversion_pct", "selectivity_pct"),
@@ -93,6 +107,7 @@ def render_block(subset: Optional[str]) -> str:
     lines += [f'  "{f}": {d}' for f, d in cond]
     lines.append("Put these outcome metrics inside \"other_metrics\" under exactly these keys when reported:")
     lines += [f'  "{f}": {d}' for f, d in SUBSET_METRICS[subset]]
+    lines += SUBSET_RULES.get(subset, [])
     return "\n".join(lines)
 
 
@@ -126,13 +141,30 @@ _PRODUCTIVITY = _re.compile(r"^(?:.*_)?productivity_(mol|mmol|umol|µmol|kg|g|mg
 _WHSV_MIN = _re.compile(r"^WHSV_N?mL_g(?:cat)?-1_min-1$", _re.I)
 
 
+def subset_outcome(rec: dict, subset: Optional[str]) -> bool:
+    """The record reports one of the subset's own outcome metrics (e.g. faradaic
+    efficiency, TOF), which the common has_outcome test does not look at."""
+    req = ML_REQUIRED.get(subset or "")
+    return bool(req) and any(isinstance(_value(rec, f), (int, float)) and not isinstance(_value(rec, f), bool)
+                             for f in req[1])
+
+
+_PLUS_MINUS = _re.compile(r"^\s*([-+]?\d+(?:\.\d+)?)\s*(?:±|\+/-)\s*(\d+(?:\.\d+)?)\s*%?\s*$")
+
+
 def normalize_metric_units(rec: dict) -> int:
     """Rename productivity keys to productivity_mmol_h-1 / productivity_g_h-1 and
     WHSV per minute to WHSV_mL_g-1_h-1 (into conditions).  Prefixed keys (e.g.
     ``vertical_chamber_productivity_...``) describe a variant and are left alone.
-    Returns the number of values converted."""
+    A metric reported as "mean ± error" becomes the mean, the error goes to
+    ``<key>_error``.  Returns the number of values converted."""
     om = rec.get("other_metrics") or {}
     n = 0
+    for k in list(om):
+        m = _PLUS_MINUS.match(om[k]) if isinstance(om[k], str) else None
+        if m:
+            om[k], om[f"{k}_error"] = float(m.group(1)), float(m.group(2))
+            n += 1
     for k in list(om):
         v = om[k]
         if not isinstance(v, (int, float)) or isinstance(v, bool):
