@@ -9,8 +9,9 @@ models with chemistry-specific tools (Florence-2/TF-ID, TATR, MolNexTR, PP-OCR v
 large language model (Claude, Gemini or OpenAI) only for table cells and the final record assembly.
 The figure geometry is deterministic (YOLO + RANSAC axis mapping); the LLM reads labels and text.
 
-> Zhao *et al.*, Automated multimodal mining of structured data locked in the figures and tables of
-> flow chemistry literature. In press.
+> W. Zhao, X. Zhong, X. Jouffroy, Y. Ashikari, H. V. Miyagishi, M. S. Qenawy, S. Wang, Y. Peng,
+> M. R. Munsyi and A. Nagaki, Automated multimodal mining of structured data locked in the figures
+> and tables of flow chemistry literature, *Chem. Sci.*, 2026, DOI: [10.1039/d6sc06681j](https://doi.org/10.1039/d6sc06681j).
 
 ## How it works
 
@@ -179,6 +180,27 @@ Gemini the pipeline output is byte-identical across repeated runs. RapidOCR runs
 models and gives the same scores. Claude Haiku 5.5 scores 0.821 (figures), 0.931 (tables) and
 0.876 overall. The benchmark archive, with protocol and
 scoring code, is in the Zenodo record above.
+
+## How to cite
+
+If you use FlowFigTabMiner, its models, the benchmark or the dataset, please cite:
+
+> W. Zhao, X. Zhong, X. Jouffroy, Y. Ashikari, H. V. Miyagishi, M. S. Qenawy, S. Wang, Y. Peng,
+> M. R. Munsyi and A. Nagaki, Automated multimodal mining of structured data locked in the figures
+> and tables of flow chemistry literature, *Chem. Sci.*, 2026, DOI: [10.1039/d6sc06681j](https://doi.org/10.1039/d6sc06681j).
+
+```bibtex
+@article{zhao2026flowfigtabminer,
+  author  = {Zhao, Wenyuan and Zhong, Xianzhu and Jouffroy, Xavier and Ashikari, Yosuke and
+             Miyagishi, Hiromichi V. and Qenawy, Mohmmad S. and Wang, Simeng and Peng, Yirui and
+             Munsyi, Mikail Raffano and Nagaki, Aiichiro},
+  title   = {Automated multimodal mining of structured data locked in the figures and tables of
+             flow chemistry literature},
+  journal = {Chemical Science},
+  year    = {2026},
+  doi     = {10.1039/d6sc06681j}
+}
+```
 
 ## License
 
