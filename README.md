@@ -144,12 +144,11 @@ https://flowfigtabminer-903119038444.asia-northeast1.run.app
 
 ## Data and models
 
-Zenodo **[10.5281/zenodo.19436601](https://doi.org/10.5281/zenodo.19436601)**:
+Zenodo **[10.5281/zenodo.19436600](https://doi.org/10.5281/zenodo.19436600)** (this DOI always resolves to the latest version):
 
 | File | Content |
 |---|---|
 | `organolithium_dataset_R1.xlsx` | 2,357 curated yield-vs-residence-time data points from 25 publications; the 5,351 raw pipeline records for the same 25 publications; per-publication audit |
-| `ALL_organolithium_normalized_3195_records.csv` | 3,195 reaction records mined from the 114-publication corpus |
 | `corpus_114_publications.csv` | the 114 publications (DOI, year, journal, records contributed) |
 | `flowchem-bench-v1.0.4.tar.gz` | extraction benchmark: figure and table crops, ground truth, the outputs of every evaluated system, scoring code |
 
